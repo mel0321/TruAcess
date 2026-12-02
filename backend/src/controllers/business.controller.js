@@ -94,6 +94,7 @@ export async function getDashboardStats(req, res, next) {
         'reviews.comment_text',
         'reviews.accessibility_details',
         'reviews.owner_reply_text',
+        'reviews.owner_improvement_text',
         'reviews.created_at',
         'users.full_name as traveler_name',
         'users.profile_picture as traveler_avatar'

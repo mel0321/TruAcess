@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { Header } from '../components/Header';
-import { IconShield, IconMapPin, IconUsers, IconRamp, IconBrain, IconCulture, IconMuseum, IconRestaurant, IconHotel } from '../components/Icons';
+import { useAuth } from '../context/AuthContext';
+import { useFavorites } from '../context/FavoritesContext';
+import { IconShield, IconMapPin, IconUsers, IconRamp, IconBrain, IconCulture, IconMuseum, IconRestaurant, IconHotel, IconHeart } from '../components/Icons';
 import type { Place } from '../types';
 import { getPlaceCategoryLabel } from '../utils/placeCategories';
 import { getDistinctPlacePhotoUrls } from '../utils/placePhotos';
 
 export function HomePage() {
+  const { user } = useAuth();
+  const { addFavorite, removeFavorite, isFavorite } = useFavorites();
+  const navigate = useNavigate();
   const [places, setPlaces] = useState<Place[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('todos');
   const [loadError, setLoadError] = useState('');
@@ -41,6 +46,19 @@ export function HomePage() {
   const filteredPlaces = places.filter(place => selectedCategory === 'todos' || place.category === selectedCategory);
   const featuredPlace = places.find((place) => getDistinctPlacePhotoUrls(place).length > 0) || places[0];
   const featuredPlacePhotos = featuredPlace ? getDistinctPlacePhotoUrls(featuredPlace) : [];
+
+  const handleFavoriteToggle = (placeId: number) => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+
+    if (isFavorite(placeId)) {
+      removeFavorite(placeId);
+    } else if (!addFavorite(placeId)) {
+      navigate('/login');
+    }
+  };
 
   return (
     <div>
@@ -116,48 +134,75 @@ export function HomePage() {
             ) : filteredPlaces.length === 0 && !loadError ? (
               <p className="home-loading" role="status">Não encontramos locais nesta categoria.</p>
             ) : filteredPlaces.map((place) => (
-              <Link to={`/local/${place.id}`} key={place.id} className="destination-card">
-                <div className={`destination-img${getDistinctPlacePhotoUrls(place).length > 1 ? ' has-photo-mosaic' : ''}`}>
-                  {getDistinctPlacePhotoUrls(place).length ? (
-                    getDistinctPlacePhotoUrls(place).slice(0, 4).map((photoUrl, index) => (
-                      <img key={photoUrl} src={photoUrl} alt={index === 0 ? place.establishment_name : ''} loading="lazy" />
-                    ))
-                  ) : <span className="destination-no-photo">Foto ainda não cadastrada</span>}
-                  {getDistinctPlacePhotoUrls(place).length > 1 && <span className="destination-photo-count">{getDistinctPlacePhotoUrls(place).length} fotos</span>}
-                  <div className="destination-pin"></div>
-                </div>
-                <div className="destination-content">
-                  <div className="destination-badges">
-                    {place.has_access_ramp && <div className="badge-access"><IconRamp width={16} height={16} /> Acesso Físico</div>}
-                    {place.has_asd_friendly_space && <div className="badge-access"><IconBrain width={16} height={16} /> TEA</div>}
+              <article key={place.id} className="destination-card home-destination-card">
+                <Link to={`/local/${place.id}`} className="home-destination-link">
+                  <div className={`destination-img${getDistinctPlacePhotoUrls(place).length > 1 ? ' has-photo-mosaic' : ''}`}>
+                    {getDistinctPlacePhotoUrls(place).length ? (
+                      getDistinctPlacePhotoUrls(place).slice(0, 4).map((photoUrl, index) => (
+                        <img key={photoUrl} src={photoUrl} alt={index === 0 ? place.establishment_name : ''} loading="lazy" />
+                      ))
+                    ) : <span className="destination-no-photo">Foto ainda não cadastrada</span>}
+                    {getDistinctPlacePhotoUrls(place).length > 1 && <span className="destination-photo-count">{getDistinctPlacePhotoUrls(place).length} fotos</span>}
+                    <div className="destination-pin"></div>
                   </div>
-                  {(place.has_sign_language_interpreter || place.has_braille_signage) && (
-                    <div className="stars" aria-label="Recursos de acessibilidade visual ou auditiva">
-                      <span>Recursos de comunicação disponíveis</span>
+                  <div className="destination-content">
+                    <div className="destination-badges">
+                      {place.has_access_ramp && <div className="badge-access"><IconRamp width={16} height={16} /> Acesso Físico</div>}
+                      {place.has_asd_friendly_space && <div className="badge-access"><IconBrain width={16} height={16} /> TEA</div>}
                     </div>
-                  )}
-                  <div className="destination-title">{place.establishment_name}</div>
-                  <p className="home-place-location"><IconMapPin width={15} height={15} /> {place.city}{place.state ? `, ${place.state}` : ''}</p>
-                  <div className="home-place-footer">
-                    <span>{getPlaceCategoryLabel(place.category)}</span>
-                    <span>{place.average_rating != null ? `${place.average_rating.toFixed(1)} / 5` : 'Conhecer local'}</span>
+                    {(place.has_sign_language_interpreter || place.has_braille_signage) && (
+                      <div className="stars" aria-label="Recursos de comunicação disponíveis">
+                        <span>Recursos de comunicação disponíveis</span>
+                      </div>
+                    )}
+                    <div className="destination-title">{place.establishment_name}</div>
+                    <p className="home-place-location"><IconMapPin width={15} height={15} /> {place.city}{place.state ? `, ${place.state}` : ''}</p>
+                    <div className="home-place-footer">
+                      <span>{getPlaceCategoryLabel(place.category)}</span>
+                      <span>{place.average_rating != null ? `${place.average_rating.toFixed(1)} / 5` : 'Conhecer local'}</span>
+                    </div>
                   </div>
-                </div>
-              </Link>
+                </Link>
+                <button
+                  type="button"
+                  className={`home-favorite-toggle${isFavorite(place.id) ? ' is-saved' : ''}`}
+                  onClick={() => handleFavoriteToggle(place.id)}
+                  aria-label={`${isFavorite(place.id) ? 'Remover dos favoritos' : 'Salvar nos favoritos'}: ${place.establishment_name}`}
+                  aria-pressed={isFavorite(place.id)}
+                >
+                  <IconHeart width={19} height={19} fill={isFavorite(place.id) ? 'currentColor' : 'none'} />
+                </button>
+              </article>
             ))}
           </div>
         </div>
       </section>
 
-      <section className="about-section">
-        <div className="about-content">
-          <p className="eyebrow">SOBRE A TRUACESS</p>
-          <h2>Mais informação para escolher. Mais autonomia para viajar.</h2>
-          <p className="about-description">
-            A TruAcess reúne informações de acessibilidade, locais para conhecer e experiências de viajantes para ajudar você a planejar passeios que façam sentido para suas necessidades.
-          </p>
-          <div className="home-about-actions">
-            <Link to="/sobre">Conheça nosso propósito</Link>
+      <section className="about-section home-about-section">
+        <div className="about-content home-about-content">
+          <div className="home-about-copy">
+            <p className="eyebrow">SOBRE A TRUACESS</p>
+            <h2>Mais informação para escolher. Mais autonomia para viajar.</h2>
+            <p className="about-description">
+              A TruAcess reúne informações de acessibilidade, locais para conhecer e experiências de viajantes para ajudar você a planejar passeios que façam sentido para suas necessidades.
+            </p>
+            <div className="home-about-actions">
+              <Link to="/sobre"><span>Conheça nosso propósito</span><span aria-hidden="true">→</span></Link>
+            </div>
+          </div>
+          <div className="home-about-benefits" aria-label="Benefícios da TruAcess">
+            <article>
+              <span><IconShield width={20} height={20} /></span>
+              <div><strong>Mais confiança</strong><p>Informações úteis para planejar cada passeio.</p></div>
+            </article>
+            <article>
+              <span><IconMapPin width={20} height={20} /></span>
+              <div><strong>Acessibilidade em foco</strong><p>Conheça recursos disponíveis em cada local.</p></div>
+            </article>
+            <article>
+              <span><IconUsers width={20} height={20} /></span>
+              <div><strong>Experiências compartilhadas</strong><p>Relatos de viajantes ajudam toda a comunidade.</p></div>
+            </article>
           </div>
         </div>
       </section>

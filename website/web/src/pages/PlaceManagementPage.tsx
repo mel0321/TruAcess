@@ -100,6 +100,9 @@ export function PlaceManagementPage() {
   const isWelcome = searchParams.get('welcome') === '1';
   const { user } = useAuth();
   const [form, setForm] = useState<PlaceForm>(emptyForm);
+  const [createdPlaceId, setCreatedPlaceId] = useState<number | null>(null);
+  const [mainImageFile, setMainImageFile] = useState<File | null>(null);
+  const [mainImagePreview, setMainImagePreview] = useState('');
   const [assessment, setAssessment] = useState<AccessibilityAssessment>({});
   const [existingPhotos, setExistingPhotos] = useState<PlacePhoto[]>([]);
   const [pendingPhotos, setPendingPhotos] = useState<PendingPhoto[]>([]);
@@ -109,6 +112,17 @@ export function PlaceManagementPage() {
   const [assessmentSaveStatus, setAssessmentSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const assessmentSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const assessmentSaveVersion = useRef(0);
+
+  useEffect(() => {
+    if (!mainImageFile) {
+      setMainImagePreview('');
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(mainImageFile);
+    setMainImagePreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [mainImageFile]);
 
   useEffect(() => {
     if (!id) return;
@@ -206,14 +220,26 @@ export function PlaceManagementPage() {
       price: priceValue === null ? null : Math.round(priceValue * 100),
       accessibility_assessment: assessment,
     };
+    const savedPlaceId = id || (createdPlaceId ? String(createdPlaceId) : undefined);
+    let requestData: typeof payload | FormData = payload;
+    if (mainImageFile) {
+      const uploadData = new FormData();
+      Object.entries(payload).forEach(([key, value]) => {
+        if (value !== null && value !== undefined) {
+          uploadData.append(key, typeof value === 'string' ? value : JSON.stringify(value));
+        }
+      });
+      uploadData.append('image', mainImageFile);
+      requestData = uploadData;
+    }
     let placeSaved = false;
     try {
-      const response = id
-        ? await api.put<{ place: Place }>(`/places/${id}`, payload)
-        : await api.post<{ place: Place }>('/places', payload);
+      const response = savedPlaceId
+        ? await api.put<{ place: Place }>(`/places/${savedPlaceId}`, requestData)
+        : await api.post<{ place: Place }>('/places', requestData);
       const placeId = response.data.place.id;
       placeSaved = true;
-      if (!id && pendingPhotos.length > 0) navigate(`/edit-place/${placeId}`, { replace: true });
+      if (!savedPlaceId) setCreatedPlaceId(placeId);
       for (const photo of pendingPhotos) {
         const data = new FormData();
         data.append('photo', photo.file);
@@ -256,11 +282,11 @@ export function PlaceManagementPage() {
         <Link className="place-form-back" to="/dashboard">Voltar ao painel</Link>
         <header className="place-form-heading">
           <span>PERFIL DO ESTABELECIMENTO</span>
-          <h1>{id ? 'Atualize as informações do local' : 'Cadastre seu estabelecimento'}</h1>
+          <h1>{id || createdPlaceId ? 'Atualize as informações do local' : 'Cadastre seu estabelecimento'}</h1>
           <p>Esses dados ajudam viajantes a encontrar e planejar uma visita com mais autonomia.</p>
         </header>
 
-        {isWelcome && !id && (
+        {isWelcome && !id && !createdPlaceId && (
           <section className="business-welcome-card" role="status">
             <div>
               <strong>Conta criada! Agora vamos enriquecer o perfil da sua empresa.</strong>
@@ -324,9 +350,31 @@ export function PlaceManagementPage() {
               <label className="place-form-field">Preço aproximado (R$)
                 <input inputMode="decimal" value={form.price} onChange={(event) => updateForm('price', event.target.value)} />
               </label>
-              <label className="place-form-field place-form-wide">Link da foto principal
-                <input type="url" placeholder="https://" value={form.main_image} onChange={(event) => updateForm('main_image', event.target.value)} />
+              <label className="place-form-field place-form-wide">Foto principal do local
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={(event) => {
+                    setMainImageFile(event.target.files?.[0] || null);
+                    event.currentTarget.value = '';
+                  }}
+                  aria-describedby="place-main-image-help"
+                />
+                <span id="place-main-image-help" className="place-main-image-help">Selecione uma imagem JPG, PNG, WEBP ou GIF de até 5 MB.</span>
               </label>
+              {(mainImagePreview || form.main_image) && (
+                <div className="place-main-image-preview place-form-wide">
+                  <img src={mainImagePreview || form.main_image} alt="Prévia da foto principal do estabelecimento" />
+                  <div>
+                    <strong>{mainImageFile?.name || 'Foto principal atual'}</strong>
+                    {mainImageFile && (
+                      <button type="button" onClick={() => setMainImageFile(null)}>
+                        Manter imagem atual
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
               <label className="place-form-field place-form-wide">Descrição
                 <textarea rows={4} value={form.description} onChange={(event) => updateForm('description', event.target.value)} />
               </label>
@@ -365,8 +413,8 @@ export function PlaceManagementPage() {
               </div>
             )}
             <div className="place-form-grid">
-              <label className="place-form-field">Fotos gerais
-                <input type="file" accept="image/*" multiple onChange={(event) => {
+              <label className="place-form-field">Fotos deste local
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={(event) => {
                   const files = Array.from(event.target.files || []);
                   setPendingPhotos((current) => [...current, ...files.map((file) => ({
                     id: `${file.name}-${file.lastModified}-${Math.random()}`,
@@ -374,9 +422,10 @@ export function PlaceManagementPage() {
                   }))]);
                   event.target.value = '';
                 }} />
+                <span className="place-main-image-help">Selecione imagens JPG, PNG, WEBP ou GIF de até 5 MB. Serão enviadas ao salvar.</span>
               </label>
-              <label className="place-form-field">Evidências de acessibilidade
-                <input type="file" accept="image/*" multiple onChange={(event) => {
+              <label className="place-form-field">Fotos de acessibilidade
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={(event) => {
                   const files = Array.from(event.target.files || []);
                   setPendingPhotos((current) => [...current, ...files.map((file) => ({
                     id: `${file.name}-${file.lastModified}-${Math.random()}`,
@@ -384,6 +433,7 @@ export function PlaceManagementPage() {
                   }))]);
                   event.target.value = '';
                 }} />
+                <span className="place-main-image-help">Escolha imagens JPG, PNG, WEBP ou GIF de até 5 MB para comprovar os recursos.</span>
               </label>
             </div>
             {pendingPhotos.length > 0 && (
@@ -453,7 +503,7 @@ export function PlaceManagementPage() {
 
           <div className="place-form-actions">
             <Link to="/dashboard">Cancelar</Link>
-            <button type="submit" disabled={saving}>{saving ? 'Salvando...' : id ? 'Salvar alterações' : 'Publicar estabelecimento'}</button>
+            <button type="submit" disabled={saving}>{saving ? 'Salvando...' : id || createdPlaceId ? 'Salvar alterações' : 'Publicar estabelecimento'}</button>
           </div>
         </form>
       </main>

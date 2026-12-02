@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Header } from '../components/Header';
 import { SocialPostViewer } from '../components/SocialPostViewer';
+import { IconCamera } from '../components/Icons';
 import { isSocialVideo, type SocialMediaItem } from '../utils/socialMedia';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
@@ -190,7 +191,7 @@ export function SocialProfilePage() {
             </section>
             {error && <p role="alert" className="social-error">{error}</p>}
             <section className="social-profile-posts">
-              <div className="social-section-heading"><p>GALERIA</p><h2>Publicações de {profile.full_name}</h2></div>
+              <div className="social-section-heading social-profile-posts-heading"><p>GALERIA DO PERFIL</p><h2>Publicações de {profile.full_name}</h2></div>
               {posts.length ? (
                 <div className="social-photo-grid">
                   {posts.flatMap((post) => post.photos.map((photo, mediaIndex) => (
@@ -202,7 +203,13 @@ export function SocialProfilePage() {
                     </button>
                   )))}
                 </div>
-              ) : <p className="social-empty">Este perfil ainda não tem publicações visíveis.</p>}
+              ) : (
+                <div className="social-profile-empty">
+                  <span className="social-profile-empty-icon"><IconCamera width={22} height={22} /></span>
+                  <h3>Este perfil ainda não tem publicações visíveis.</h3>
+                  <p>As fotos e vídeos compartilhados por {profile.full_name} aparecerão aqui.</p>
+                </div>
+              )}
             </section>
           </>
         )}

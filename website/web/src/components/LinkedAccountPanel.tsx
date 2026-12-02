@@ -104,7 +104,7 @@ export function LinkedAccountPanel({ manage = true }: { manage?: boolean }) {
   const otherRoleLabel = user?.user_type === 'BUSINESS' ? 'viajante' : 'estabelecimento';
 
   return (
-    <section style={{ marginTop: 24, padding: 22, border: '1px solid #DCE5EF', borderRadius: 14, background: '#F8FAFC' }}>
+    <section className="linked-account-panel" style={{ marginTop: 20, padding: 18, border: '1px solid #DCE5EF', borderRadius: 14, background: '#F8FAFC' }}>
       <h3 style={{ margin: '0 0 8px', color: '#052659' }}>Perfis conectados</h3>
       <p style={{ margin: '0 0 16px', color: '#64748B', fontSize: 'calc(14px * var(--a11y-font-scale, 1))' }}>
         A conta de {otherRoleLabel} usa e-mail e senha próprios. Os dados pessoais dos perfis permanecem separados.
@@ -127,24 +127,24 @@ export function LinkedAccountPanel({ manage = true }: { manage?: boolean }) {
         </div>
       ) : manage ? (
         mode ? (
-          <form onSubmit={(event) => void submitLink(event)} style={{ display: 'grid', gap: 12, maxWidth: 480 }}>
+          <form onSubmit={(event) => void submitLink(event)} className="linked-account-form">
             {mode === 'create' && (
-              <label style={{ display: 'grid', gap: 6, color: '#334155', fontSize: 'calc(14px * var(--a11y-font-scale, 1))' }}>
+              <label className="linked-account-field">
                 Nome
                 <input required value={fullName} onChange={(event) => setFullName(event.target.value)} />
               </label>
             )}
-            <label style={{ display: 'grid', gap: 6, color: '#334155', fontSize: 'calc(14px * var(--a11y-font-scale, 1))' }}>
+            <label className="linked-account-field">
               {mode === 'connect' ? 'E-mail da conta existente' : 'Novo e-mail'}
               <input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
             </label>
-            <label style={{ display: 'grid', gap: 6, color: '#334155', fontSize: 'calc(14px * var(--a11y-font-scale, 1))' }}>
+            <label className="linked-account-field">
               {mode === 'connect' ? 'Senha da conta existente' : 'Senha (mínimo 6 caracteres)'}
               <input required type="password" minLength={6} autoComplete={mode === 'connect' ? 'current-password' : 'new-password'} value={password} onChange={(event) => setPassword(event.target.value)} />
             </label>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <button type="submit" disabled={loading} className="btn-plan" style={{ border: 0, cursor: 'pointer' }}>{loadingAction === 'save' ? 'Salvando...' : mode === 'connect' ? 'Conectar conta' : 'Criar e conectar'}</button>
-              <button type="button" disabled={loading} onClick={() => setMode(null)} style={{ border: '1px solid #CBD5E1', borderRadius: 8, padding: '10px 14px', background: 'white', cursor: 'pointer' }}>Cancelar</button>
+              <button type="submit" disabled={loading} className="btn-plan linked-account-button" style={{ border: 0, cursor: 'pointer' }}>{loadingAction === 'save' ? 'Salvando...' : mode === 'connect' ? 'Conectar conta' : 'Criar e conectar'}</button>
+              <button type="button" disabled={loading} onClick={() => setMode(null)} className="linked-account-button linked-account-cancel">Cancelar</button>
             </div>
           </form>
         ) : (

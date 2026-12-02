@@ -8,35 +8,57 @@ interface FavoritesContextType {
   isFavorite: (placeId: number) => boolean;
 }
 
+function readFavorites(userId: number): number[] {
+  try {
+    const saved = localStorage.getItem(`@TruAcess:favoritos:${userId}`);
+    if (!saved) return [];
+
+    const parsed: unknown = JSON.parse(saved);
+    if (!Array.isArray(parsed)) {
+      console.error('A lista de favoritos salva não está em um formato válido.');
+      return [];
+    }
+
+    return [...new Set(parsed.filter((id): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0))];
+  } catch (error) {
+    console.error('Não foi possível carregar os favoritos salvos:', error);
+    return [];
+  }
+}
+
 const FavoritesContext = createContext<FavoritesContextType | undefined>(undefined);
 
 export function FavoritesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const favoritesKey = user ? `@TruAcess:favoritos:${user.id}` : null;
-
-  const [favorites, setFavorites] = useState<number[]>(() => {
-    if (!user || !favoritesKey) return [];
-    const saved = localStorage.getItem(favoritesKey);
-    return saved ? JSON.parse(saved) : [];
-  });
+  const userId = user?.id ?? null;
+  const favoritesKey = userId === null ? null : `@TruAcess:favoritos:${userId}`;
+  const [favorites, setFavorites] = useState<number[]>([]);
+  const [loadedUserId, setLoadedUserId] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!user || !favoritesKey) {
+    if (userId === null) {
       setFavorites([]);
+      setLoadedUserId(null);
       return;
     }
 
-    const saved = localStorage.getItem(favoritesKey);
-    setFavorites(saved ? JSON.parse(saved) : []);
-  }, [user, favoritesKey]);
+    setLoadedUserId(null);
+    setFavorites(readFavorites(userId));
+    setLoadedUserId(userId);
+  }, [userId]);
 
   useEffect(() => {
-    if (!user || !favoritesKey) return;
-    localStorage.setItem(favoritesKey, JSON.stringify(favorites));
-  }, [favorites, user, favoritesKey]);
+    if (userId === null || loadedUserId !== userId || !favoritesKey) return;
+
+    try {
+      localStorage.setItem(favoritesKey, JSON.stringify(favorites));
+    } catch (error) {
+      console.error('Não foi possível salvar os favoritos:', error);
+    }
+  }, [favorites, favoritesKey, loadedUserId, userId]);
 
   const addFavorite = (placeId: number) => {
-    if (!user) return false;
+    if (userId === null || loadedUserId !== userId) return false;
 
     setFavorites((current) => {
       if (current.includes(placeId)) return current;
@@ -47,6 +69,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   };
 
   const removeFavorite = (placeId: number) => {
+    if (userId === null || loadedUserId !== userId) return;
     setFavorites((current) => current.filter((id) => id !== placeId));
   };
 

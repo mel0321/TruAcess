@@ -5,6 +5,7 @@ import placeRoutes from './place.routes.js';
 import reviewRoutes from './review.routes.js';
 import businessRoutes from './business.routes.js';
 import socialRoutes from './social.routes.js';
+import notificationRoutes from './notification.routes.js';
 
 const router = Router();
 
@@ -23,5 +24,6 @@ router.use('/places', placeRoutes);
 router.use('/reviews', reviewRoutes);
 router.use('/business', businessRoutes);
 router.use('/social', socialRoutes);
+router.use('/notifications', notificationRoutes);
 
 export default router;

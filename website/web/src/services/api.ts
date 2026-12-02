@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const api = axios.create({
-  baseURL: 'http://localhost:3000/api',
+  baseURL: 'https://truacess-api-bgbsewhkfbbrbgf0.mexicocentral-01.azurewebsites.net/api',
   headers: {
     'Content-Type': 'application/json',
   },

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Header } from '../components/Header';
-import { IconHeart, IconMessageCircle } from '../components/Icons';
+import { IconCamera, IconHeart, IconMessageCircle } from '../components/Icons';
 import { SocialPostViewer } from '../components/SocialPostViewer';
 import { isSocialVideo, type SocialMediaItem } from '../utils/socialMedia';
 import { useAuth } from '../context/AuthContext';
@@ -482,7 +482,7 @@ export function SocialPage() {
                 </article>
                 )) : selectedHashtag
                   ? <div className="social-empty"><strong>Nenhuma publicação com #{selectedHashtag}</strong><p>Escolha outra hashtag ou veja todas as publicações.</p><button type="button" onClick={() => filterByHashtag(null)}>Mostrar todas</button></div>
-                  : <div className="social-empty"><strong>O feed está pronto para a primeira história</strong><p>Publique uma fotografia acima para começar.</p></div>}
+                  : <div className="social-empty social-feed-empty"><span className="social-feed-empty-icon"><IconCamera width={22} height={22} /></span><strong>O feed está pronto para a primeira história</strong><p>Publique uma fotografia acima para começar.</p></div>}
               </section>
             ) : (
               <section className="social-trips" role="tabpanel">
@@ -500,7 +500,7 @@ export function SocialPage() {
                   </div>
                 ) : selectedHashtag
                   ? <div className="social-empty"><strong>Nenhuma foto de viagem com #{selectedHashtag}</strong><p>Tente outra hashtag ou remova o filtro.</p><button type="button" onClick={() => filterByHashtag(null)}>Mostrar todas</button></div>
-                  : <div className="social-empty"><strong>Ainda não há fotos de viagens</strong><p>As fotos publicadas pela comunidade aparecerão aqui.</p></div>}
+                  : <div className="social-empty social-feed-empty"><span className="social-feed-empty-icon"><IconCamera width={22} height={22} /></span><strong>Ainda não há fotos de viagens</strong><p>As fotos publicadas pela comunidade aparecerão aqui.</p></div>}
               </section>
             )}
           </div>

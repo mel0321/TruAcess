@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Header } from '../components/Header';
 import { LinkedAccountPanel } from '../components/LinkedAccountPanel';
+import { NotificationCenter } from '../components/NotificationCenter';
 import { IconStar, IconUsers, IconMapPin, IconMessageCircle, IconBell } from '../components/Icons';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
@@ -24,8 +25,17 @@ interface DashboardStats {
     accessibility_details: Review['accessibility_details'];
     comment_text: string | null;
     owner_reply_text: string | null;
+    owner_improvement_text: string | null;
     created_at: string;
   }>;
+}
+
+interface SocialEngagementPost {
+  id: number;
+  caption?: string | null;
+  created_at: string;
+  like_count: number;
+  comment_count: number;
 }
 
 const cardStyle = { background: 'white', padding: '24px', borderRadius: '16px', boxShadow: '0 4px 15px rgba(5, 38, 89, 0.05)' };
@@ -38,6 +48,14 @@ export function DashboardPage() {
   const [activeTab, setActiveTab] = useState<'places' | 'reviews'>('places');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [replyingReviewId, setReplyingReviewId] = useState<number | null>(null);
+  const [replyDraft, setReplyDraft] = useState('');
+  const [improvementDraft, setImprovementDraft] = useState('');
+  const [replyFeedback, setReplyFeedback] = useState<{ reviewId: number; message: string; isError: boolean } | null>(null);
+  const [replySaving, setReplySaving] = useState(false);
+  const [engagementPosts, setEngagementPosts] = useState<SocialEngagementPost[]>([]);
+  const [engagementLoading, setEngagementLoading] = useState(false);
+  const [engagementError, setEngagementError] = useState('');
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -62,6 +80,75 @@ export function DashboardPage() {
     else setLoading(false);
   }, [loadDashboard, user?.user_type]);
 
+  useEffect(() => {
+    if (user?.user_type !== 'BUSINESS' || !user.id) return;
+
+    let active = true;
+    setEngagementLoading(true);
+    setEngagementError('');
+    setEngagementPosts([]);
+    api.get<{ posts: SocialEngagementPost[] }>(`/social/users/${user.id}/posts`)
+      .then(({ data }) => {
+        if (!active) return;
+        if (!Array.isArray(data.posts)) throw new Error('A API não retornou uma lista de publicações.');
+        const latestPosts = data.posts.slice(0, 8).reverse();
+        setEngagementPosts(latestPosts);
+      })
+      .catch((engagementLoadError) => {
+        console.error('Erro ao carregar métricas de interação:', engagementLoadError);
+        if (active) setEngagementError('Não foi possível carregar as interações das publicações.');
+      })
+      .finally(() => {
+        if (active) setEngagementLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id, user?.user_type]);
+
+  const submitReviewReply = async (event: React.FormEvent<HTMLFormElement>, review: DashboardStats['recent_reviews'][number]) => {
+    event.preventDefault();
+    const reply = replyDraft.trim();
+    if (!reply) return;
+
+    setReplySaving(true);
+    setReplyFeedback(null);
+    try {
+      await api.patch(`/reviews/${review.id}/reply`, {
+        owner_reply_text: reply,
+        owner_improvement_text: improvementDraft.trim(),
+      });
+      setStats((current) => current ? {
+        ...current,
+        pending_replies_count: Math.max(0, current.pending_replies_count - (review.owner_reply_text ? 0 : 1)),
+        recent_reviews: current.recent_reviews.map((item) => item.id === review.id
+          ? {
+            ...item,
+            owner_reply_text: reply,
+            owner_improvement_text: improvementDraft.trim() || item.owner_improvement_text,
+          }
+          : item),
+      } : current);
+      setReplyingReviewId(null);
+      setReplyDraft('');
+      setImprovementDraft('');
+      setReplyFeedback({ reviewId: review.id, message: 'Resposta publicada com sucesso.', isError: false });
+    } catch (replyError) {
+      console.error('Erro ao responder avaliação:', replyError);
+      setReplyFeedback({ reviewId: review.id, message: 'Não foi possível publicar sua resposta. Tente novamente.', isError: true });
+    } finally {
+      setReplySaving(false);
+    }
+  };
+
+  const openReplyForm = (review: DashboardStats['recent_reviews'][number]) => {
+    setReplyingReviewId((current) => current === review.id ? null : review.id);
+    setReplyDraft(review.owner_reply_text || '');
+    setImprovementDraft(review.owner_improvement_text || '');
+    setReplyFeedback(null);
+  };
+
   const deletePlace = async (place: Place) => {
     if (!window.confirm(`Excluir "${place.establishment_name}"? Essa ação também remove as avaliações associadas.`)) return;
     try {
@@ -81,6 +168,13 @@ export function DashboardPage() {
     !place.country?.trim() && 'País',
   ].filter((field): field is string => Boolean(field));
   const businessProfileMissing = !user?.profile?.businessCategory?.trim() || !user?.profile?.businessCity?.trim();
+  const engagementTotals = engagementPosts.reduce((totals, post) => ({
+    likes: totals.likes + post.like_count,
+    comments: totals.comments + post.comment_count,
+  }), { likes: 0, comments: 0 });
+  const totalInteractions = engagementTotals.likes + engagementTotals.comments;
+  const maxPostInteractions = Math.max(1, ...engagementPosts.map((post) => post.like_count + post.comment_count));
+  const engagementValuesAvailable = !engagementLoading && !engagementError;
 
   if (user?.user_type !== 'BUSINESS') {
     return (
@@ -90,6 +184,7 @@ export function DashboardPage() {
           <h1 style={{ color: '#052659' }}>Painel de estabelecimentos</h1>
           <p>Entre com uma conta de estabelecimento para gerenciar locais e avaliações.</p>
           <LinkedAccountPanel manage={false} />
+          <NotificationCenter />
           <Link to="/login">Entrar</Link>
         </main>
       </div>
@@ -133,23 +228,96 @@ export function DashboardPage() {
         ) : null}
 
         <div className="business-dashboard-stats">
-          <div style={cardStyle}>
+          <div className="business-dashboard-stat" style={cardStyle}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}><IconMapPin width={24} height={24} color="#052659" /><p style={headingStyle}>Meus locais</p></div>
             <p style={{ fontSize: 'calc(36px * var(--a11y-font-scale, 1))', fontWeight: 800, color: '#052659', margin: 0 }}>{stats?.total_places ?? places.length}</p>
           </div>
-          <div style={cardStyle}>
+          <div className="business-dashboard-stat" style={cardStyle}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}><IconStar width={24} height={24} color="#F59E0B" /><p style={headingStyle}>Nota de experiência</p></div>
             <p style={{ fontSize: 'calc(36px * var(--a11y-font-scale, 1))', fontWeight: 800, color: '#052659', margin: 0 }}>{stats?.average_rating?.toFixed(1) ?? '—'}<small style={{ fontSize: 'calc(16px * var(--a11y-font-scale, 1))' }}> / 5</small></p>
           </div>
-          <div style={cardStyle}>
+          <div className="business-dashboard-stat" style={cardStyle}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}><IconUsers width={24} height={24} color="#087F8C" /><p style={headingStyle}>Avaliações</p></div>
             <p style={{ fontSize: 'calc(36px * var(--a11y-font-scale, 1))', fontWeight: 800, color: '#052659', margin: 0 }}>{stats?.total_reviews ?? 0}</p>
           </div>
-          <div style={{ ...cardStyle, background: '#FEF3C7' }}>
+          <div className="business-dashboard-stat business-dashboard-stat-pending" style={{ ...cardStyle, background: '#FEF3C7' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}><IconBell width={24} height={24} color="#D97706" /><p style={{ ...headingStyle, color: '#92400E' }}>Sem resposta</p></div>
             <p style={{ fontSize: 'calc(36px * var(--a11y-font-scale, 1))', fontWeight: 800, color: '#92400E', margin: 0 }}>{stats?.pending_replies_count ?? 0}</p>
           </div>
         </div>
+
+        <section className="business-engagement-panel" aria-labelledby="business-engagement-title">
+          <header className="business-engagement-heading">
+            <div>
+              <p>ENGAJAMENTO NA COMUNIDADE</p>
+              <h2 id="business-engagement-title">Interações nas publicações</h2>
+              <span>
+                {engagementLoading
+                  ? 'Buscando os números atuais das publicações próprias...'
+                  : engagementError
+                    ? 'Não foi possível confirmar os números das publicações.'
+                    : engagementPosts.length
+                      ? `Soma das últimas ${engagementPosts.length} publicações próprias. Interações = curtidas + comentários.`
+                      : 'Ainda não há publicações próprias para calcular interações.'}
+              </span>
+            </div>
+            <div className="business-engagement-views" aria-label="Visualizações não são coletadas pela plataforma">
+              <span>Visualizações</span>
+              <strong>Não coletadas</strong>
+            </div>
+          </header>
+
+          <div className="business-engagement-summary">
+            <div><span>Interações</span><strong>{engagementValuesAvailable ? totalInteractions : '—'}</strong></div>
+            <div><span>Curtidas</span><strong>{engagementValuesAvailable ? engagementTotals.likes : '—'}</strong></div>
+            <div><span>Comentários</span><strong>{engagementValuesAvailable ? engagementTotals.comments : '—'}</strong></div>
+          </div>
+
+          {engagementLoading ? (
+            <p className="business-engagement-message" role="status">Carregando interações atuais...</p>
+          ) : engagementError ? (
+            <p className="business-engagement-message is-error" role="alert">{engagementError}</p>
+          ) : engagementPosts.length === 0 ? (
+            <p className="business-engagement-message">Ainda não há publicações próprias para mostrar métricas.</p>
+          ) : (
+            <>
+              <div className="business-engagement-legend" aria-label="Legenda do gráfico">
+                <span><i className="is-like" /> Curtidas</span>
+                <span><i className="is-comment" /> Comentários</span>
+                <span className="business-engagement-legend-note">O total ao lado de cada barra é de interações.</span>
+              </div>
+              <div className="business-engagement-chart" role="list" aria-label="Curtidas e comentários por publicação">
+                {engagementPosts.map((post) => {
+                  const interactions = post.like_count + post.comment_count;
+                  const caption = post.caption?.trim().split('\n')[0].slice(0, 70) || 'Publicação sem descrição';
+                  const postDate = new Date(post.created_at);
+                  return (
+                    <article className="business-engagement-row" role="listitem" key={post.id}>
+                      <div className="business-engagement-row-label">
+                        <div>
+                          <strong>{caption}</strong>
+                          <time dateTime={post.created_at}>{Number.isNaN(postDate.getTime()) ? 'Data indisponível' : postDate.toLocaleDateString('pt-BR')}</time>
+                        </div>
+                        <span>{interactions} {interactions === 1 ? 'interação' : 'interações'}</span>
+                      </div>
+                      <div
+                        className="business-engagement-track"
+                        role="img"
+                        aria-label={`${caption}: ${post.like_count} curtidas e ${post.comment_count} comentários`}
+                      >
+                        <div className="business-engagement-bar" style={{ width: `${(interactions / maxPostInteractions) * 100}%` }}>
+                          {post.like_count > 0 && <span className="is-like" style={{ flexGrow: post.like_count }} />}
+                          {post.comment_count > 0 && <span className="is-comment" style={{ flexGrow: post.comment_count }} />}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+              <p className="business-engagement-footnote">Visualizações não são registradas atualmente. Os números de curtidas e comentários são atualizados ao abrir o painel.</p>
+            </>
+          )}
+        </section>
 
         <div className="business-dashboard-tabs">
           <button onClick={() => setActiveTab('places')} aria-pressed={activeTab === 'places'}><IconMapPin width={18} height={18} /> Meus locais</button>
@@ -198,20 +366,69 @@ export function DashboardPage() {
                 </div>
               ) : stats.recent_reviews.map((review) => (
                 <article className="business-review-card" key={review.id}>
-                  <div><strong>{review.traveler_name}</strong><span>{review.establishment_name} · {new Date(review.created_at).toLocaleDateString('pt-BR')}</span></div>
-                  <p aria-label={`Nota de experiência ${review.experience_rating} de 5`}>★ {review.experience_rating}/5 · Acessibilidade: {review.accessibility_level}</p>
-                  <p>{review.comment_text || 'Sem comentário escrito.'}</p>
+                  <div className="business-review-header">
+                    <div><strong>{review.traveler_name}</strong><span>{review.establishment_name} · {new Date(review.created_at).toLocaleDateString('pt-BR')}</span></div>
+                    <span className={`business-review-status${review.owner_reply_text ? ' is-replied' : ''}`}>{review.owner_reply_text ? 'Respondida' : 'Aguardando resposta'}</span>
+                  </div>
+                  <p className="business-review-rating" aria-label={`Nota de experiência ${review.experience_rating} de 5`}>★ {review.experience_rating}/5 <span>· Acessibilidade: {review.accessibility_level}</span></p>
+                  <p className="business-review-comment">{review.comment_text || 'Sem comentário escrito.'}</p>
                   {review.accessibility_details && reviewAccessibilityQuestions.some((question) => review.accessibility_details?.[question.key]) && (
-                    <div style={{marginTop: 12, padding: 14, borderRadius: 10, background: '#F0F9FA'}}>
-                      <strong style={{display: 'block', marginBottom: 8, color: '#052659'}}>Detalhes de acessibilidade relatados</strong>
+                    <div className="business-review-accessibility-details">
+                      <strong>Detalhes de acessibilidade relatados</strong>
                       {reviewAccessibilityQuestions.map((question) => {
                         const answer = review.accessibility_details?.[question.key];
                         if (!answer) return null;
-                        return <p key={question.key} style={{margin: '6px 0', color: '#475569', fontSize: 'calc(13px * var(--a11y-font-scale, 1))', lineHeight: 1.5}}>{question.label} — {reviewAccessibilityAnswerLabel(answer)}</p>;
+                        return <p key={question.key}>{question.label}<span>{reviewAccessibilityAnswerLabel(answer)}</span></p>;
                       })}
                     </div>
                   )}
                   {review.owner_reply_text && <blockquote>Sua resposta: {review.owner_reply_text}</blockquote>}
+                  {review.owner_improvement_text && (
+                    <div className="business-review-improvement">
+                      <strong>Melhoria informada ao viajante</strong>
+                      <p>{review.owner_improvement_text}</p>
+                    </div>
+                  )}
+                  {replyFeedback?.reviewId === review.id && (
+                    <p className={`business-review-feedback${replyFeedback.isError ? ' is-error' : ''}`} role={replyFeedback.isError ? 'alert' : 'status'}>
+                      {replyFeedback.message}
+                    </p>
+                  )}
+                  <div className="business-review-actions">
+                    <button type="button" className="business-review-reply-trigger" onClick={() => openReplyForm(review)}>
+                      <IconMessageCircle width={16} height={16} />
+                      {replyingReviewId === review.id ? 'Cancelar resposta' : review.owner_reply_text ? 'Editar resposta' : 'Responder avaliação'}
+                    </button>
+                  </div>
+                  {replyingReviewId === review.id && (
+                    <form className="business-review-reply-form" onSubmit={(event) => void submitReviewReply(event, review)}>
+                      <label htmlFor={`review-reply-${review.id}`}>Sua resposta pública ao viajante</label>
+                      <textarea
+                        id={`review-reply-${review.id}`}
+                        value={replyDraft}
+                        onChange={(event) => setReplyDraft(event.target.value)}
+                        placeholder="Agradeça o feedback e conte quais melhorias de acessibilidade foram realizadas ou estão planejadas."
+                        rows={4}
+                        maxLength={3000}
+                        required
+                      />
+                      <label htmlFor={`review-improvement-${review.id}`}>Melhoria realizada (opcional)</label>
+                      <textarea
+                        id={`review-improvement-${review.id}`}
+                        value={improvementDraft}
+                        onChange={(event) => setImprovementDraft(event.target.value)}
+                        placeholder="Descreva uma melhoria concluída. O viajante receberá uma notificação no painel."
+                        rows={3}
+                        maxLength={1500}
+                      />
+                      <div>
+                        <span>A resposta ficará visível junto à avaliação.</span>
+                        <button type="submit" disabled={replySaving || !replyDraft.trim()}>
+                          {replySaving ? 'Enviando...' : 'Publicar resposta'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </article>
               ))}
             </>

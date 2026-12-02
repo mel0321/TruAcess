@@ -4,8 +4,11 @@ import { useAuth } from '../context/AuthContext';
 import { useFavorites } from '../context/FavoritesContext';
 import { Header } from '../components/Header';
 import { LinkedAccountPanel } from '../components/LinkedAccountPanel';
+import { NotificationCenter } from '../components/NotificationCenter';
 import api from '../services/api';
 import { IconHeart, IconSettings, IconUser, IconMail, IconBriefcase, IconCamera, IconTrash2, IconEdit3, IconLogOut, IconMessageCircle, IconMapPin, IconStar, IconCheck, IconX, IconAlertTriangle } from '../components/Icons';
+import type { Place } from '../types';
+import { getPlaceCategoryLabel } from '../utils/placeCategories';
 
 interface Comment {
   id: number;
@@ -18,7 +21,7 @@ interface Comment {
 
 export function ProfilePage() {
   const { user, logout, deleteAccount, updateUser, refreshUser, updateUserProfile } = useAuth();
-  const { favorites } = useFavorites();
+  const { favorites, removeFavorite } = useFavorites();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<'info' | 'edit' | 'comments' | 'favorites' | 'settings'>(() => searchParams.get('edit') === '1' ? 'edit' : 'info');
@@ -39,6 +42,9 @@ export function ProfilePage() {
 
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
+  const [favoritePlaces, setFavoritePlaces] = useState<Map<number, Place>>(() => new Map());
+  const [favoritePlacesLoading, setFavoritePlacesLoading] = useState(false);
+  const [favoritePlacesError, setFavoritePlacesError] = useState('');
 
   useEffect(() => {
     if (user) {
@@ -55,6 +61,37 @@ export function ProfilePage() {
       loadComments();
     }
   }, [user, activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== 'favorites' || favorites.length === 0) {
+      setFavoritePlaces(new Map());
+      setFavoritePlacesError('');
+      setFavoritePlacesLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setFavoritePlacesLoading(true);
+    setFavoritePlacesError('');
+
+    api.get<{ places: Place[] }>('/places', { params: { limit: 500 } })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const places = new Map(data.places.map((place) => [place.id, place] as const));
+        setFavoritePlaces(places);
+      })
+      .catch((error) => {
+        console.error('Erro ao carregar locais favoritos:', error);
+        if (!cancelled) setFavoritePlacesError('Não foi possível carregar os dados dos locais salvos.');
+      })
+      .finally(() => {
+        if (!cancelled) setFavoritePlacesLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, favorites]);
 
   const loadComments = async () => {
     setCommentsLoading(true);
@@ -170,24 +207,24 @@ export function ProfilePage() {
   };
 
   return (
-    <div style={{background: '#F8FAFC', minHeight: '100vh'}}>
+    <div className="profile-page" style={{background: '#F8FAFC', minHeight: '100vh'}}>
       <Header />
-      <div className="container" style={{paddingBlock: 40}}>
+      <div className="container profile-container">
         
-        <div style={{background: 'linear-gradient(135deg, #052659 0%, #0a3d7a 100%)', padding: '40px', borderRadius: '20px', color: 'white', marginBottom: '32px', position: 'relative', overflow: 'hidden'}}>
+        <div className="profile-hero" style={{background: 'linear-gradient(135deg, #052659 0%, #0a3d7a 100%)', padding: '28px', borderRadius: '18px', color: 'white', marginBottom: '24px', position: 'relative', overflow: 'hidden'}}>
           <div style={{position: 'absolute', top: '-50px', right: '-50px', width: '200px', height: '200px', background: 'rgba(42, 194, 210, 0.2)', borderRadius: '50%'}} />
           <div style={{display: 'flex', alignItems: 'center', gap: '24px', position: 'relative', zIndex: 1, flexWrap: 'wrap'}}>
-            <div style={{position: 'relative'}}>
+            <div className="profile-hero-avatar" style={{position: 'relative'}}>
               {user.profile_picture ? (
-                <img src={user.profile_picture} alt="Foto" style={{width: '100px', height: '100px', borderRadius: '50%', objectFit: 'cover', border: '4px solid #2AC2D2', boxShadow: '0 8px 24px rgba(0,0,0,0.2)'}} />
+                <img src={user.profile_picture} alt="Foto" style={{width: '84px', height: '84px', borderRadius: '50%', objectFit: 'cover', border: '4px solid #2AC2D2', boxShadow: '0 8px 24px rgba(0,0,0,0.2)'}} />
               ) : (
-                <div style={{width: '100px', height: '100px', borderRadius: '50%', background: 'linear-gradient(135deg, #2AC2D2 0%, #0EA5E9 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 'calc(36px * var(--a11y-font-scale, 1))', fontWeight: 800, boxShadow: '0 8px 24px rgba(42, 194, 210, 0.3)'}}>
+                <div style={{width: '84px', height: '84px', borderRadius: '50%', background: 'linear-gradient(135deg, #2AC2D2 0%, #0EA5E9 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 'calc(30px * var(--a11y-font-scale, 1))', fontWeight: 800, boxShadow: '0 8px 24px rgba(42, 194, 210, 0.3)'}}>
                   {getInitials()}
                 </div>
               )}
             </div>
             <div style={{flex: 1, minWidth: '200px'}}>
-              <h1 style={{fontSize: 'calc(32px * var(--a11y-font-scale, 1))', fontWeight: 800, margin: '0 0 8px 0'}}>{user.full_name}</h1>
+              <h1 style={{fontSize: 'calc(28px * var(--a11y-font-scale, 1))', fontWeight: 800, margin: '0 0 8px 0'}}>{user.full_name}</h1>
               {user.nickname && <p style={{margin: '0 0 8px 0', opacity: 0.8, fontSize: 'calc(15px * var(--a11y-font-scale, 1))'}}>@{user.nickname}</p>}
               <div style={{display: 'flex', gap: '16px', flexWrap: 'wrap', opacity: 0.9, fontSize: 'calc(14px * var(--a11y-font-scale, 1))'}}>
                 <span style={{display: 'flex', alignItems: 'center', gap: '6px'}}><IconMail width={16} height={16} /> {user.email}</span>
@@ -202,7 +239,9 @@ export function ProfilePage() {
           </div>
         </div>
 
-        <div style={{display: 'flex', gap: '8px', marginBottom: '24px', borderBottom: '2px solid #E2E8F0', paddingBottom: '8px', flexWrap: 'wrap'}}>
+        {user.user_type === 'TRAVELER' && <NotificationCenter />}
+
+        <div className="profile-tabs" style={{display: 'flex', gap: '8px', marginBottom: '20px', borderBottom: '2px solid #E2E8F0', paddingBottom: '8px', flexWrap: 'wrap'}}>
           <TabButton active={activeTab === 'info'} onClick={() => setActiveTab('info')} icon={<IconUser width={18} height={18} />}>Informações</TabButton>
           <TabButton active={activeTab === 'edit'} onClick={() => { setActiveTab('edit'); setEditName(user.full_name); setEditNickname(user.nickname || ''); setEditBusinessCategory(user.profile?.businessCategory || ''); setEditBusinessCity(user.profile?.businessCity || ''); setEditBusinessPhone(user.profile?.businessPhone || ''); }} icon={<IconEdit3 width={18} height={18} />}>Editar Perfil</TabButton>
           <TabButton active={activeTab === 'comments'} onClick={() => setActiveTab('comments')} icon={<IconMessageCircle width={18} height={18} />}>Comentários</TabButton>
@@ -210,12 +249,12 @@ export function ProfilePage() {
           <TabButton active={activeTab === 'settings'} onClick={() => setActiveTab('settings')} icon={<IconSettings width={18} height={18} />}>Configurações</TabButton>
         </div>
 
-        <div style={{background: 'white', padding: '32px', borderRadius: '16px', boxShadow: '0 4px 15px rgba(0,0,0,0.05)'}}>
+        <div className="profile-content" style={{background: 'white', padding: '24px', borderRadius: '16px', boxShadow: '0 4px 15px rgba(0,0,0,0.05)'}}>
           
           {activeTab === 'info' && (
             <div>
-              <h2 style={{color: '#052659', marginBottom: '24px', fontSize: 'calc(24px * var(--a11y-font-scale, 1))', fontWeight: 700}}>{user.user_type === 'BUSINESS' ? 'Conta do estabelecimento' : 'Informações do viajante'}</h2>
-              <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '20px'}}>
+              <h2 style={{color: '#052659', marginBottom: '18px', fontSize: 'calc(22px * var(--a11y-font-scale, 1))', fontWeight: 700}}>{user.user_type === 'BUSINESS' ? 'Conta do estabelecimento' : 'Informações do viajante'}</h2>
+              <div className="profile-info-grid" style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '14px'}}>
                 <InfoCard label="Nome Completo" value={user.full_name} />
                 <InfoCard label="E-mail" value={user.email} />
                 <InfoCard label="Tipo de Conta" value={user.user_type === 'BUSINESS' ? 'Empresa' : 'Viajante'} />
@@ -358,19 +397,43 @@ export function ProfilePage() {
           )}
 
           {activeTab === 'favorites' && (
-            <div>
+            <section className="profile-favorites">
               <h2 style={{color: '#052659', marginBottom: '24px', fontSize: 'calc(24px * var(--a11y-font-scale, 1))', fontWeight: 700}}>Lugares Salvos</h2>
-              {favorites.length > 0 ? (
-                <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '20px'}}>
-                  {favorites.map(id => (
-                    <div key={id} style={{padding: '20px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #E2E8F0', display: 'flex', alignItems: 'center', gap: '12px'}}>
-                      <IconMapPin width={24} height={24} style={{color: '#2AC2D2', flexShrink: 0}} />
-                      <div>
-                        <div style={{fontWeight: 600, color: '#052659', fontSize: 'calc(14px * var(--a11y-font-scale, 1))'}}>Local #{id}</div>
-                        <Link to={`/local/${id}`} style={{fontSize: 'calc(13px * var(--a11y-font-scale, 1))', color: '#2AC2D2', textDecoration: 'none'}}>Ver detalhes</Link>
-                      </div>
-                    </div>
-                  ))}
+              {favoritePlacesLoading ? (
+                <p role="status" className="profile-favorites-message">Carregando locais salvos...</p>
+              ) : favoritePlacesError ? (
+                <p role="alert" className="profile-favorites-message">{favoritePlacesError}</p>
+              ) : favorites.length > 0 ? (
+                <div className="profile-favorites-grid">
+                  {favorites.map((id) => {
+                    const place = favoritePlaces.get(id);
+                    return (
+                      <article key={id} className="profile-favorite-card">
+                        <div className="profile-favorite-details">
+                          <span className="profile-favorite-pin"><IconMapPin width={21} height={21} /></span>
+                          <div className="profile-favorite-copy">
+                            <strong>{place?.establishment_name || `Local indisponível (#${id})`}</strong>
+                            {place ? (
+                              <>
+                                <span>{[place.city, place.state].filter(Boolean).join(', ') || getPlaceCategoryLabel(place.category)}</span>
+                                <Link to={`/local/${id}`}>Ver detalhes</Link>
+                              </>
+                            ) : (
+                              <span>Este local não está mais disponível.</span>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="profile-favorite-remove"
+                          onClick={() => removeFavorite(id)}
+                          aria-label={`Remover ${place?.establishment_name || `local ${id}`} dos favoritos`}
+                        >
+                          Remover
+                        </button>
+                      </article>
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="profile-empty-state">
@@ -382,7 +445,7 @@ export function ProfilePage() {
                   </Link>
                 </div>
               )}
-            </div>
+            </section>
           )}
 
           {activeTab === 'settings' && (
@@ -408,7 +471,7 @@ export function ProfilePage() {
                   description="Adicionar, trocar ou remover foto de perfil"
                   onClick={() => { setActiveTab('edit'); setTimeout(() => fileInputRef.current?.click(), 100); }} 
                 />
-                <div style={{padding: '18px', border: '1px solid #DDE8F0', borderRadius: '14px', background: profile.accessibilityMode ? '#ECFEFF' : '#F8FAFC', display: 'grid', gap: 12}}>
+                <div style={{padding: '16px', border: '1px solid #DDE8F0', borderRadius: '14px', background: profile.accessibilityMode ? '#ECFEFF' : '#F8FAFC', display: 'grid', gap: 10}}>
                   <div>
                     <strong style={{color: '#052659', display: 'block'}}>Modo de acessibilidade do site</strong>
                     <small style={{color: '#64748B'}}>{profile.accessibilityMode ? 'Ativado: o layout usa recursos de leitura, contraste e interação ampliada.' : 'Desativado: layout padrão da plataforma.'}</small>
@@ -507,7 +570,7 @@ export function ProfilePage() {
 
 function TabButton({ active, onClick, icon, children }: { active: boolean; onClick: () => void; icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <button onClick={onClick} style={{padding: '12px 20px', border: 'none', background: active ? '#052659' : 'transparent', color: active ? 'white' : '#64748B', borderRadius: '8px', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'calc(14px * var(--a11y-font-scale, 1))', transition: 'all 0.2s'}}>
+    <button onClick={onClick} style={{padding: '9px 14px', border: 'none', background: active ? '#052659' : 'transparent', color: active ? 'white' : '#64748B', borderRadius: '8px', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'calc(13px * var(--a11y-font-scale, 1))', transition: 'all 0.2s'}}>
       {icon} {children}
     </button>
   );
@@ -515,15 +578,15 @@ function TabButton({ active, onClick, icon, children }: { active: boolean; onCli
 
 function SettingsButton({ icon, label, description, onClick, color = '#052659' }: { icon: React.ReactNode; label: string; description: string; onClick: () => void; color?: string }) {
   return (
-    <button onClick={onClick} style={{width: '100%', padding: '18px 20px', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '16px', transition: 'all 0.2s', textAlign: 'left'}}
+    <button onClick={onClick} className="profile-settings-button" style={{width: '100%', padding: '14px 16px', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '12px', transition: 'all 0.2s', textAlign: 'left'}}
       onMouseOver={e => { e.currentTarget.style.background = '#F1F5F9'; e.currentTarget.style.borderColor = color; }}
       onMouseOut={e => { e.currentTarget.style.background = '#F8FAFC'; e.currentTarget.style.borderColor = '#E2E8F0'; }}>
-      <div style={{width: '44px', height: '44px', borderRadius: '10px', background: color, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', flexShrink: 0}}>
+      <div style={{width: '40px', height: '40px', borderRadius: '10px', background: color, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', flexShrink: 0}}>
         {icon}
       </div>
       <div style={{flex: 1}}>
-        <div style={{fontWeight: 700, color: '#0F172A', fontSize: 'calc(15px * var(--a11y-font-scale, 1))', marginBottom: '2px'}}>{label}</div>
-        <div style={{fontSize: 'calc(13px * var(--a11y-font-scale, 1))', color: '#64748B'}}>{description}</div>
+        <div style={{fontWeight: 700, color: '#0F172A', fontSize: 'calc(14px * var(--a11y-font-scale, 1))', marginBottom: '2px'}}>{label}</div>
+        <div style={{fontSize: 'calc(12px * var(--a11y-font-scale, 1))', color: '#64748B'}}>{description}</div>
       </div>
     </button>
   );
@@ -531,9 +594,9 @@ function SettingsButton({ icon, label, description, onClick, color = '#052659' }
 
 function InfoCard({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
   return (
-    <div style={{padding: '20px', background: '#F8FAFC', borderRadius: '12px', border: highlight ? '2px solid #2AC2D2' : '1px solid #E2E8F0'}}>
+    <div style={{padding: '16px', background: '#F8FAFC', borderRadius: '12px', border: highlight ? '2px solid #2AC2D2' : '1px solid #E2E8F0'}}>
       <div style={{fontSize: 'calc(12px * var(--a11y-font-scale, 1))', color: '#64748B', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: 600}}>{label}</div>
-      <div style={{fontSize: 'calc(16px * var(--a11y-font-scale, 1))', fontWeight: 600, color: highlight ? '#059669' : '#0F172A', display: 'flex', alignItems: 'center', gap: '8px'}}>
+      <div style={{fontSize: 'calc(14px * var(--a11y-font-scale, 1))', fontWeight: 600, color: highlight ? '#059669' : '#0F172A', display: 'flex', alignItems: 'center', gap: '8px'}}>
         {highlight && <IconCheck width={18} height={18} />}
         {value}
       </div>
